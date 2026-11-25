@@ -17,17 +17,17 @@ import lombok.AccessLevel;
 public class User extends BaseEntity {
 
     @Id
-    @GeneratedValue (strategy = GenerationType.IDENTITY)
-    @Column (name = "user_id")
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "user_id")
     private Long id;
 
-    @Column (name = "nickname", nullable = false, unique = true, length = 100)
+    @Column(name = "nickname", nullable = false, unique = true, length = 100)
     private String nickname;
 
-    @Column (name = "email", nullable = false, unique = true, length = 255)
+    @Column(name = "email", nullable = false, unique = true, length = 255)
     private String email;
 
-    @Column (name = "password", nullable = false, length = 255)
+    @Column(name = "password", nullable = false, length = 255)
     private String password;
 
 }
