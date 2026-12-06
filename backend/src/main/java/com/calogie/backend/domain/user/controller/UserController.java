@@ -6,8 +6,8 @@ import com.calogie.backend.domain.user.service.UserService;
 
 import lombok.RequiredArgsConstructor;
 
-@RestController 
-@RequiredArgsConstructor 
+@RestController
+@RequiredArgsConstructor
 public class UserController {
 
     private final UserService userService;
