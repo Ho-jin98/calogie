@@ -8,13 +8,27 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.AccessLevel;
 
 @Entity
 @Getter
-@Table(name = "users")
+@Table(
+    name = "users",
+    uniqueConstraints = {
+            @UniqueConstraint(
+                name = "uk_users_email",
+                columnNames = "email"
+            ),
+            @UniqueConstraint(
+                name = "uk_users_nickname",
+                columnNames = "nickname"
+            )
+
+        }
+    )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
 
@@ -23,13 +37,27 @@ public class User extends BaseEntity {
     @Column(name = "user_id")
     private Long id;
 
-    @Column(name = "nickname", nullable = false, unique = true, length = 100)
-    private String nickname;
-
-    @Column(name = "email", nullable = false, unique = true, length = 255)
+    @Column(name = "email", nullable = false, length = 255)
     private String email;
+
+    @Column(name = "nickname", nullable = false, length = 100)
+    private String nickname;
 
     @Column(name = "password", nullable = false, length = 255)
     private String password;
+
+    private User(String email, String nickname, String password) {
+        this.email = email;
+        this.nickname = nickname;
+        this.password = password;
+    }
+
+    public static User create(String email, String nickname, String encodedPassword) {
+        return new User(
+            email,
+            nickname,
+            encodedPassword
+        );
+    }
 
 }
