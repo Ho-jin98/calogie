@@ -38,3 +38,9 @@ out/
 
 ### application.yml ###
 application-local.yml
+
+### .env ###
+.env
+
+# macOS
+.DS_Store
