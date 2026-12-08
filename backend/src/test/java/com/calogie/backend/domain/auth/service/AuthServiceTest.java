@@ -256,4 +256,49 @@ public class AuthServiceTest {
         verify(userRepository, times(1)).saveAndFlush(any(User.class));
     }
 
+    // 회원 저장 시 처리 대상으로 정의하지 않은 DB 제약조건 위반 발생 상황 검증
+    // 비즈니스 예외로 변환하지 않고 기존 예외를 그대로 전파하는지 확인
+    @Test
+    @DisplayName("알 수 없는 DB 제약조건 위반 발생 시 기존 예외를 그대로 전파한다.")
+    void signupUnknownConstraintViolation() {
+
+        // given
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test6@example.com",
+                "Test1234!");
+
+        String encodedPassword = "encodedPassword";
+
+        when(userRepository.existsByEmail(requestDto.email())).thenReturn(false);
+        when(userRepository.existsByNickname(requestDto.nickname())).thenReturn(false);
+        when(passwordEncoder.encode(requestDto.password())).thenReturn(encodedPassword);
+
+        SQLException sqlException = new SQLException("제약조건 위반");
+
+        ConstraintViolationException constraintException = new ConstraintViolationException(
+                "제약조건 위반",
+                sqlException,
+                "CALOGIE_TEST.UK_UNKNOWN");
+
+        DataIntegrityViolationException dataIntegrityViolationException = new DataIntegrityViolationException(
+                "무결성 위반",
+                constraintException);
+
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(dataIntegrityViolationException);
+
+        // when
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> authService.signup(requestDto));
+
+        // then
+        assertSame(dataIntegrityViolationException, exception);
+
+        verify(userRepository, times(1)).existsByEmail(requestDto.email());
+        verify(userRepository, times(1)).existsByNickname(requestDto.nickname());
+        verify(passwordEncoder, times(1)).encode(requestDto.password());
+        verify(userRepository, times(1)).saveAndFlush(any(User.class));
+    }
+
 }
