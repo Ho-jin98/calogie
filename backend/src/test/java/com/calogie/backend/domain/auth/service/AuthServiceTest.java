@@ -104,4 +104,66 @@ public class AuthServiceTest {
         assertEquals(encodedPassword, capturedUser.getPassword());
     }
 
+    // 이미 사용 중인 이메일로 회원가입 요청 시 중복 예외 발생 여부 검증
+    // 예외 발생 이후 닉네임 검사, 비밀번호 해시 및 회원 저장이 수행되지 않는지 확인
+    @Test
+    @DisplayName("이미 사용 중인 이메일로 회원가입하면 이메일 중복 예외가 발생한다.")
+    void signupDuplicateEmail() {
+
+        // given
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test2@example.com",
+                "Test1234!");
+
+        // 이메일이 이미 존재하는 상황을 가정
+        when(userRepository.existsByEmail(requestDto.email())).thenReturn(true);
+
+        // when
+        UserException exception = assertThrows(
+                UserException.class,
+                () -> authService.signup(requestDto));
+
+        // then
+
+        assertEquals(UserErrorCode.EMAIL_ALREADY_EXISTS, exception.getErrorCode());
+
+        verify(userRepository, times(1)).existsByEmail(requestDto.email());
+        verify(userRepository, never()).existsByNickname(any());
+        verifyNoInteractions(passwordEncoder);
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    // 이미 사용 중인 닉네임으로 회원가입 요청 시 중복 예외 발생 여부 검증
+    // 이메일 검사는 통과하지만 비밀번호 해시 및 회원 저장이 수행되지 않는지 확인
+    @Test
+    @DisplayName("이미 사용 중인 닉네임으로 회원가입하면 닉네임 중복 예외가 발생한다.")
+    void signupDuplicateNickname() {
+
+        // given
+
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test3@example.com",
+                "Test1234!");
+
+        // 이메일은 중복되지 않지만 닉네임은 이미 존재하는 상황을 가정
+        when(userRepository.existsByEmail(requestDto.email())).thenReturn(false);
+        when(userRepository.existsByNickname(requestDto.nickname())).thenReturn(true);
+
+        // when
+        UserException exception = assertThrows(
+                UserException.class,
+                () -> authService.signup(requestDto));
+
+        // then
+        assertEquals(UserErrorCode.NICKNAME_ALREADY_EXISTS, exception.getErrorCode());
+
+        verify(userRepository, times(1)).existsByEmail(requestDto.email());
+        verify(userRepository, times(1)).existsByNickname(requestDto.nickname());
+
+        verifyNoInteractions(passwordEncoder);
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
 }
