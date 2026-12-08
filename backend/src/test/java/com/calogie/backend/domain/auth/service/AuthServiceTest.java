@@ -166,4 +166,94 @@ public class AuthServiceTest {
         verify(userRepository, never()).saveAndFlush(any());
     }
 
+    // 사전 중복 검사 통과 이후 이메일 UNIQUE 제약조건 위반 발생 상황 검증
+    // DB 제약조건 위반 예외가 이메일 중복 비즈니스 예외로 변환되는지 확인
+    @Test
+    @DisplayName("회원 저장 시 이메일 UNIQUE 제약조건을 위반하면 이메일 중복 예외가 발생한다.")
+    void signupDuplicateEmailConstraintViolation() {
+
+        // given
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test4@example.com",
+                "Test1234!");
+
+        String encodedPassword = "encodedPassword";
+
+        when(userRepository.existsByEmail(requestDto.email())).thenReturn(false);
+        when(userRepository.existsByNickname(requestDto.nickname())).thenReturn(false);
+        when(passwordEncoder.encode(requestDto.password())).thenReturn(encodedPassword);
+
+        SQLException sqlException = new SQLException("UNIQUE 제약조건 위반");
+
+        ConstraintViolationException constraintException = new ConstraintViolationException(
+                "제약조건 위반",
+                sqlException,
+                "CALOGIE_TEST.UK_USERS_EMAIL");
+
+        DataIntegrityViolationException dataIntegrityViolationException = new DataIntegrityViolationException(
+                "데이터 무결성 위반",
+                constraintException);
+
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(dataIntegrityViolationException);
+
+        // when
+        UserException userException = assertThrows(
+                UserException.class,
+                () -> authService.signup(requestDto));
+
+        // then
+        assertEquals(UserErrorCode.EMAIL_ALREADY_EXISTS, userException.getErrorCode());
+
+        verify(userRepository, times(1)).existsByEmail(requestDto.email());
+        verify(userRepository, times(1)).existsByNickname(requestDto.nickname());
+        verify(passwordEncoder, times(1)).encode(requestDto.password());
+        verify(userRepository, times(1)).saveAndFlush(any(User.class));
+    }
+
+    // 사전 중복 검사 통과 이후 닉네임 UNIQUE 제약조건 위반 발생 상황 검증
+    // DB 제약조건 위반 예외가 닉네임 중복 비즈니스 예외로 변환되는지 확인
+    @Test
+    @DisplayName("회원 저장 시 닉네임 UNIQUE 제약조건을 위반하면 닉네임 중복 예외가 발생한다.")
+    void signupDuplicateNicknameConstraintViolation() {
+
+        // given
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test5@example.com",
+                "Test1234!");
+
+        String encodedPassword = "encodedPassword";
+
+        when(userRepository.existsByEmail(requestDto.email())).thenReturn(false);
+        when(userRepository.existsByNickname(requestDto.nickname())).thenReturn(false);
+        when(passwordEncoder.encode(requestDto.password())).thenReturn(encodedPassword);
+
+        SQLException sqlException = new SQLException("UNIQUE 제약조건 위반");
+
+        ConstraintViolationException constraintException = new ConstraintViolationException(
+                "제약조건 위반",
+                sqlException,
+                "CALOGIE_TEST.UK_USERS_NICKNAME");
+
+        DataIntegrityViolationException dataIntegrityViolationException = new DataIntegrityViolationException(
+                "무결성 위반",
+                constraintException);
+
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(dataIntegrityViolationException);
+
+        // when
+        UserException userException = assertThrows(
+                UserException.class,
+                () -> authService.signup(requestDto));
+
+        // then
+        assertEquals(UserErrorCode.NICKNAME_ALREADY_EXISTS, userException.getErrorCode());
+
+        verify(userRepository, times(1)).existsByEmail(requestDto.email());
+        verify(userRepository, times(1)).existsByNickname(requestDto.nickname());
+        verify(passwordEncoder, times(1)).encode(requestDto.password());
+        verify(userRepository, times(1)).saveAndFlush(any(User.class));
+    }
+
 }
