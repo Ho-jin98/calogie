@@ -108,7 +108,7 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("잘못된 요청입니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(hasSize(1)))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value("nickname"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("닉네임은 필수입니다."))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("닉네임을 입력해주세요."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
 
         verifyNoInteractions(authService);
@@ -183,8 +183,8 @@ public class AuthControllerTest {
                         .value(containsInAnyOrder("password", "password")))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[*].message")
                         .value(containsInAnyOrder(
-                                "비밀번호는 8자 이상 64자 이하여야 합니다.",
-                                "비밀번호는 영문, 숫자, 특수문자를 각각 1자 이상 포함해야 하며, 공백 및 한글은 사용할 수 없습니다.")))
+                                "비밀번호는 8 ~ 64자로 입력해 주세요.",
+                                "비밀번호는 영문, 숫자, 허용된 특수문자만 사용할 수 있으며, 각각 1자 이상 포함해야 합니다. (허용 특수문자: ! @ # * ( ) ? .)")))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
 
         verifyNoInteractions(authService);
