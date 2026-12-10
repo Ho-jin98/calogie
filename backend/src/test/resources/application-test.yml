@@ -13,3 +13,6 @@ spring:
         format_sql: true
     show-sql: true
     open-in-view: false
+
+jwt:
+    secret-key: ${JWT_TEST_SECRET_KEY}
