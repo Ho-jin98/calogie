@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -258,6 +260,86 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
 
         verify(authService, times(1)).signup(requestDto);
+    }
+
+    // 허용된 특수문자를 포함한 회원가입 요청의 정상 처리 여부 검증
+    // 각 특수문자에 대해 HTTP 201 응답 반환 및 AuthService 호출 여부를 확인
+    @ParameterizedTest
+    @ValueSource(strings = { "!", "@", "#", "*", "(", ")", "?", "." })
+    @DisplayName("허용된 특수문자를 포함한 비밀번호로 회원가입하면 201 상태 코드를 반환한다.")
+    void signupWithAllowedSpecialCharacter(String specialCharacter) throws Exception {
+
+        // given
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test7@example.com",
+                "Test1234" + specialCharacter);
+
+        SignupResponseDto responseDto = new SignupResponseDto(1L);
+
+        when(authService.signup(requestDto)).thenReturn(responseDto);
+
+        String requestBody = jsonMapper.writeValueAsString(requestDto);
+
+        // when
+        String url = "/api/v1/auth/signup";
+
+        MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders.post(url)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody);
+        ResultActions result = mockMvc.perform(requestBuilder);
+
+        // then
+        result.andExpect(MockMvcResultMatchers.status().isCreated())
+                .andExpect(MockMvcResultMatchers.content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("SIGNUP_SUCCESS"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("회원가입을 축하드립니다."))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.data.id").value(1))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+
+        verify(authService, times(1)).signup(requestDto);
+    }
+
+    // 허용되지 않은 특수문자를 포함한 회원가입 요청의 유효성 검증 실패 확인
+    // HTTP 400 응답 및 AuthService가 호출되지 않는지 검증
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"", "$", "%", "&", "'", "+", ",", "-",
+            "/", ":", ";", "<", "=", ">", "[", "\\",
+            "]", "^", "_", "`", "{", "|", "}", "~"
+    })
+    @DisplayName("허용되지 않은 특수문자를 포함한 비밀번호로 회원가입하면 400 상태 코드를 반환한다.")
+    void signupWithDisallowedSpecialCharacter(String specialCharacter) throws Exception {
+
+        // given
+        SignupRequestDto requestDto = new SignupRequestDto(
+                "테스트유저",
+                "test8@example.com",
+                "Test1234!" + specialCharacter);
+
+        String requestBody = jsonMapper.writeValueAsString(requestDto);
+
+        // when
+        String url = "/api/v1/auth/signup";
+
+        MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders.post(url)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody);
+        ResultActions result = mockMvc.perform(requestBuilder);
+
+        // then
+        result.andExpect(MockMvcResultMatchers.status().isBadRequest())
+                .andExpect(MockMvcResultMatchers.content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("잘못된 요청입니다."))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(hasSize(1)))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value("password"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message")
+                        .value(
+                                "비밀번호는 영문, 숫자, 허용된 특수문자만 사용할 수 있으며, 각각 1자 이상 포함해야 합니다. (허용 특수문자: ! @ # * ( ) ? .)"))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+
+        verifyNoInteractions(authService);
     }
 
 }
