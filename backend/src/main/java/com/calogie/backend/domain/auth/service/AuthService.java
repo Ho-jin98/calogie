@@ -5,8 +5,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.calogie.backend.domain.auth.code.AuthErrorCode;
+import com.calogie.backend.domain.auth.dto.request.LoginRequestDto;
 import com.calogie.backend.domain.auth.dto.request.SignupRequestDto;
 import com.calogie.backend.domain.auth.dto.response.SignupResponseDto;
+import com.calogie.backend.domain.auth.exception.AuthException;
 import com.calogie.backend.domain.user.code.UserErrorCode;
 import com.calogie.backend.domain.user.entity.User;
 import com.calogie.backend.domain.user.exception.UserException;
@@ -15,14 +18,18 @@ import com.calogie.backend.global.util.ConstraintViolationUtils;
 
 import lombok.RequiredArgsConstructor;
 
+// 회원가입, 로그인 등 인증 도메인의 비즈니스 로직을 담당하는 Service
+// 사용자 인증 및 인증 관련 데이터의 조회와 변경 흐름을 관리
 @Service
 @RequiredArgsConstructor
-
+@Transactional(readOnly = true)
 public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    // 이메일 및 닉네임 중복 검증과 비밀번호 해시 처리를 거쳐 회원가입 수행
+    // 사용자 저장 성공 시 SignupResponseDto를 반환하고 중복 발생 시 예외 처리
     @Transactional
     public SignupResponseDto signup(SignupRequestDto requestDto) {
 
@@ -73,6 +80,26 @@ public class AuthService {
             // 처리 대상이 아닌 데이터 무결성 위반 예외는 그대로 전달
             throw e;
         }
+
+    }
+
+    // 이메일과 비밀번호를 기반으로 사용자 인증 수행
+    // 인증 성공 시 User 엔터티를 반환하고 실패 시 AuthException 발생
+    public User authenticate(LoginRequestDto requestDto) {
+
+        // 이메일을 기준으로 사용자 엔터티 조회
+        User findUser = userRepository.findByEmail(requestDto.email())
+                .orElseThrow(() -> new AuthException(AuthErrorCode.INVALID_CREDENTIALS));
+
+        // 입력받은 원문 비밀번호와 DB에 저장된 비밀번호 해시값의 일치 여부 검증
+        boolean matchPassword = passwordEncoder.matches(requestDto.password(), findUser.getPassword());
+
+        // 비밀번호가 일치하지 않을 경우 인증 실패 예외 발생
+        if (!matchPassword) {
+            throw new AuthException(AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        return findUser;
 
     }
 }
