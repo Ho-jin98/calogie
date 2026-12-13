@@ -10,3 +10,7 @@ spring:
 jwt:
     secret-key: ${JWT_SECRET_KEY}
     access-token-expiration: 30m
+
+refresh-token:
+    expiration: 14d
+    max-session-duration: 30d
