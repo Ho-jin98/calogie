@@ -19,7 +19,6 @@ import com.calogie.backend.domain.user.entity.User;
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
-
 public class UserRepositoryIntegrationTest {
 
     @Autowired
