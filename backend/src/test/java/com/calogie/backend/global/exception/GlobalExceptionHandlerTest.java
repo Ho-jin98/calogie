@@ -10,6 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +38,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 import com.calogie.backend.global.fixture.TestController;
 import com.calogie.backend.global.response.ApiResponse;
+import com.calogie.backend.global.response.ApiResponseFactory;
 import com.calogie.backend.global.response.ValidationErrorResponse;
 
 // GlobalExceptionHandler의 공통 예외 처리 정책을 검증하는 테스트 클래스.
@@ -46,13 +50,22 @@ public class GlobalExceptionHandlerTest {
     // 실제 웹 서버를 실행하지 않고 Spring MVC의 요청 및 응답을 테스트
     private MockMvc mockMvc;
 
+    // 응답 생성 시각 및 초 미만의 시간 정밀도를 검증하기 위한 고정 시각
+    private final Instant fixedTime = Instant.parse("2026-12-15T08:00:00.123456789Z");
+
+    // 실제 시스템 시각에 의존하지 않는 UTC 기반 고정 Clock 생성
+    private final Clock fixedClock = Clock.fixed(fixedTime, ZoneOffset.UTC);
+
+    // 고정 Clock을 사용하는 실제 Factory를 생성하여 공통 오류 응답 구성
+    private final ApiResponseFactory apiResponseFactory = new ApiResponseFactory(fixedClock);
+
     // 각 테스트 메서드 실행 전에 MockMvc 환경 구성
     @BeforeEach
     void setUp() {
 
         // 테스트용 컨트롤러와 실제 예외 처리기를 등록하여 독립적인 MVC 테스트 환경 구성
         mockMvc = MockMvcBuilders.standaloneSetup(new TestController())
-                .setControllerAdvice(new GlobalExceptionHandler())
+                .setControllerAdvice(new GlobalExceptionHandler(apiResponseFactory))
                 .build();
 
     }
@@ -83,9 +96,11 @@ public class GlobalExceptionHandlerTest {
         result.andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()));
 
-        // exists(): null이 아닌 값의 존재 여부, isString(): 문자열 타입 여부 검증
+        // timestamp 필드의 존재 여부와 문자열 타입 검증
+        // 고정 Clock의 UTC 시각 및 초 미만 정밀도가 JSON 응답에 유지되는지 확인
         result.andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 별도의 예외 처리 메서드가 지정되지 않은 RuntimeException을 발생시킨다.
@@ -111,7 +126,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // JSON 필드 사이의 쉼표를 누락하여 JSON 파싱 오류를 유도한다.
@@ -149,7 +165,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
     }
 
@@ -185,7 +202,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // GET으로 매핑된 API에 POST 요청을 보내 HttpRequestMethodNotSupportedException 발생을 유도한다.
@@ -211,6 +229,7 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()))
                 .andExpect(MockMvcResultMatchers.header().string("Content-Type",
                         containsString("application/json")))
                 .andExpect(MockMvcResultMatchers.header().exists("Allow"))
@@ -245,6 +264,7 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()))
                 .andExpect(MockMvcResultMatchers.header().exists(HttpHeaders.ACCEPT))
                 .andExpect(
                         MockMvcResultMatchers.header().string(HttpHeaders.ACCEPT, containsString("application/json")))
@@ -273,7 +293,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // Long 타입의 Query Parameter에 숫자로 변환할 수 없는 문자열을 전달한다.
@@ -301,7 +322,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 테스트용 컨트롤러에서 NoResourceFoundException을 직접 발생시킨다.
@@ -325,7 +347,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // DTO 필드에 유효성 검증 조건을 만족하지 않는 값을 전달한다.
@@ -367,7 +390,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[?(@.field == 'age')].message")
                         .value(contains("나이는 1 이상이어야 합니다.")))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 시작일이 종료일보다 늦은 요청을 전달하여 객체 수준의 유효성 검증 실패를 유도한다.
@@ -402,7 +426,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("시작일은 종료일보다 늦을 수 없습니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
     }
 
@@ -430,7 +455,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value("page"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("페이지 번호는 0 이상이어야 합니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
     }
 
@@ -470,7 +496,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[?(@.field == null)].message")
                         .value(contains("시작일은 종료일보다 늦을 수 없습니다.")))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 시작일이 종료일보다 늦은 매개변수를 전달하여 교차 매개변수 검증 실패를 유도한다.
@@ -500,7 +527,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("시작일은 종료일보다 늦을 수 없습니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 교차 매개변수 오류가 포함된 HandlerMethodValidationException을 구성한다.
@@ -519,7 +547,7 @@ public class GlobalExceptionHandlerTest {
         Mockito.when(exception.getCrossParameterValidationResults()).thenReturn(List.of(error));
         Mockito.when(exception.getParameterValidationResults()).thenReturn(List.of());
 
-        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(apiResponseFactory);
 
         // when
         ResponseEntity<ApiResponse<?>> response = handler.handleHandlerMethodValidationException(exception);
@@ -532,7 +560,9 @@ public class GlobalExceptionHandlerTest {
         assertNotNull(body);
         assertEquals("INVALID_REQUEST", body.getCode());
         assertEquals("잘못된 요청입니다.", body.getMessage());
-        assertNotNull(body.getTimestamp());
+
+        // 고정 Clock을 기반으로 생성된 응답 시각과 일치하는지 검증
+        assertEquals(fixedTime, body.getTimestamp());
 
         List<?> errors = assertInstanceOf(List.class, body.getData());
         assertEquals(1, errors.size());
@@ -562,7 +592,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         HandlerMethodValidationException exception = assertInstanceOf(
                 HandlerMethodValidationException.class,
@@ -587,7 +618,7 @@ public class GlobalExceptionHandlerTest {
         Mockito.when(exception.getParameterValidationResults()).thenReturn(List.of());
         Mockito.when(exception.getCrossParameterValidationResults()).thenReturn(List.of(error));
 
-        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(apiResponseFactory);
 
         // when
         ResponseEntity<ApiResponse<?>> response = handler.handleHandlerMethodValidationException(exception);
@@ -600,7 +631,9 @@ public class GlobalExceptionHandlerTest {
         assertNotNull(body);
         assertEquals("INVALID_REQUEST", body.getCode());
         assertEquals("잘못된 요청입니다.", body.getMessage());
-        assertNotNull(body.getTimestamp());
+        
+        // 고정 Clock을 기반으로 생성된 응답 시각과 일치하는지 검증
+        assertEquals(fixedTime, body.getTimestamp());
 
         List<?> errors = assertInstanceOf(List.class, body.getData());
         assertEquals(1, errors.size());
@@ -630,7 +663,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
     }
 
@@ -655,7 +689,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // HTTP 응답 헤더가 포함된 미처리 ErrorResponse 예외를 발생시킨다.
@@ -680,7 +715,8 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").hasJsonPath())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").exists())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 서버가 제공하지 않는 응답 미디어 타입을 Accept 헤더로 요청한다.

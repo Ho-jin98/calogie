@@ -8,6 +8,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,21 +34,40 @@ import com.calogie.backend.domain.auth.dto.response.SignupResponseDto;
 import com.calogie.backend.domain.auth.service.AuthService;
 import com.calogie.backend.domain.user.code.UserErrorCode;
 import com.calogie.backend.domain.user.exception.UserException;
+import com.calogie.backend.global.response.ApiResponseFactory;
 
 import tools.jackson.databind.json.JsonMapper;
 
 @WebMvcTest(AuthController.class)
 @AutoConfigureMockMvc(addFilters = false)
+@Import(ApiResponseFactory.class)
 public class AuthControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private JsonMapper jsonMapper;
+
     @MockitoBean
     private AuthService authService;
 
-    @Autowired
-    private JsonMapper jsonMapper;
+    // Spring 테스트 Context에서 사용할 Clock을 Mock Bean으로 등록
+    @MockitoBean
+    private Clock clock;
+
+    // 응답 생성 시각 및 초 미만 정밀도를 검증하기 위한 고정 시각
+    private final Instant fixedTime = Instant.parse("2026-12-15T08:00:00.123456789Z");
+
+    // 실제 시스템 시각에 의존하지 않도록 UTC 기반 고정 Clock 생성
+    private final Clock fixedClock = Clock.fixed(fixedTime, ZoneOffset.UTC);
+
+    // 각 테스트 실행 전 Mock Clock이 고정된 시각을 반환하도록 설정
+    @BeforeEach
+    void setUp() {
+        when(clock.instant()).thenReturn(fixedClock.instant());
+        when(clock.getZone()).thenReturn(fixedClock.getZone());
+    }
 
     // 유효한 회원가입 요청이 전달되었을 때 정상 응답 반환 여부 검증
     // HTTP 201 상태 코드와 회원가입 성공 응답 및 회원 ID를 확인
@@ -76,7 +101,11 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("SIGNUP_SUCCESS"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("회원가입을 축하드립니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data.id").value(1))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+
+                // timestamp 필드의 존재 여부와 문자열 타입 검증
+                // 고정 Clock의 UTC 시각 및 초 미만 정밀도가 JSON 응답에 유지되는지 확인
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verify(authService, times(1)).signup(requestDto);
     }
@@ -111,7 +140,8 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(hasSize(1)))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value("nickname"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("닉네임을 입력해주세요."))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verifyNoInteractions(authService);
     }
@@ -148,7 +178,8 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(hasSize(1)))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].field").value("email"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message").value("이메일 형식이 올바르지 않습니다."))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verifyNoInteractions(authService);
     }
@@ -187,7 +218,8 @@ public class AuthControllerTest {
                         .value(containsInAnyOrder(
                                 "비밀번호는 8 ~ 64자로 입력해 주세요.",
                                 "비밀번호는 영문, 숫자, 허용된 특수문자만 사용할 수 있으며, 각각 1자 이상 포함해야 합니다. (허용 특수문자: ! @ # * ( ) ? .)")))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verifyNoInteractions(authService);
     }
@@ -222,7 +254,8 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("EMAIL_ALREADY_EXISTS"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("이미 사용 중인 이메일입니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verify(authService, times(1)).signup(requestDto);
     }
@@ -257,7 +290,8 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("NICKNAME_ALREADY_EXISTS"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("이미 사용 중인 닉네임입니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verify(authService, times(1)).signup(requestDto);
     }
@@ -295,7 +329,8 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("SIGNUP_SUCCESS"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("회원가입을 축하드립니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data.id").value(1))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verify(authService, times(1)).signup(requestDto);
     }
@@ -337,7 +372,8 @@ public class AuthControllerTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data[0].message")
                         .value(
                                 "비밀번호는 영문, 숫자, 허용된 특수문자만 사용할 수 있으며, 각각 1자 이상 포함해야 합니다. (허용 특수문자: ! @ # * ( ) ? .)"))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verifyNoInteractions(authService);
     }

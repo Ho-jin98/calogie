@@ -6,7 +6,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +29,7 @@ import com.calogie.backend.domain.auth.controller.AuthController;
 import com.calogie.backend.domain.auth.dto.request.SignupRequestDto;
 import com.calogie.backend.domain.auth.dto.response.SignupResponseDto;
 import com.calogie.backend.domain.auth.service.AuthService;
+import com.calogie.backend.global.response.ApiResponseFactory;
 import com.calogie.backend.security.fixture.SecurityTestController;
 import com.calogie.backend.security.handler.CustomAccessDeniedHandler;
 import com.calogie.backend.security.handler.CustomAuthenticationEntryPoint;
@@ -37,14 +42,15 @@ import tools.jackson.databind.json.JsonMapper;
 // SecurityTestController를 통해 비즈니스 로직과 독립적으로 공통 접근 제어 정책을 검증
 
 @WebMvcTest({
-    AuthController.class,
-    SecurityTestController.class
+        AuthController.class,
+        SecurityTestController.class
 })
 @Import({
         SecurityConfig.class,
         CustomAuthenticationEntryPoint.class,
         CustomAccessDeniedHandler.class,
-        SecurityResponseWriter.class
+        SecurityResponseWriter.class,
+        ApiResponseFactory.class
 })
 public class SecurityConfigTest {
 
@@ -56,6 +62,23 @@ public class SecurityConfigTest {
 
     @MockitoBean
     private AuthService authService;
+
+    // Spring 테스트 Context에서 사용할 Clock을 Mock Bean으로 등록
+    @MockitoBean
+    private Clock clock;
+
+    // 응답 생성 시각 및 초 미만 정밀도를 검증하기 위한 고정 시각
+    private final Instant fixedTime = Instant.parse("2026-12-15T08:00:00.123456789Z");
+
+    // 실제 시스템 시각에 의존하지 않도록 UTC 기반 고정 Clock 생성
+    private final Clock fixedClock = Clock.fixed(fixedTime, ZoneOffset.UTC);
+
+    // 각 테스트 실행 전 Mock Clock이 고정된 시각을 반환하도록 설정
+    @BeforeEach
+    void setUp() {
+        when(clock.instant()).thenReturn(fixedClock.instant());
+        when(clock.getZone()).thenReturn(fixedClock.getZone());
+    }
 
     // 인증 정보 및 CSRF 토큰 없이 회원가입 API에 접근할 수 있는지 검증
     // Security 필터를 통과하여 HTTP 201 성공 응답이 반환되는지 확인
@@ -89,7 +112,8 @@ public class SecurityConfigTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("SIGNUP_SUCCESS"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("회원가입을 축하드립니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data.id").value(1))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
 
         verify(authService, times(1)).signup(requestDto);
     }
@@ -115,7 +139,8 @@ public class SecurityConfigTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("인증이 필요한 요청입니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // CSRF 토큰 없이 보호 경로에 POST 요청을 전달하는 상황 검증
@@ -138,7 +163,8 @@ public class SecurityConfigTest {
                 .andExpect(MockMvcResultMatchers.jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("접근 권한이 없습니다."))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.data").value(nullValue()))
-                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString());
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").isString())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.timestamp").value(fixedTime.toString()));
     }
 
     // 인증된 사용자가 보호 경로에 접근하는 상황 검증
