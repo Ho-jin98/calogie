@@ -175,7 +175,91 @@ public class RefreshTokenExpirationCalculatorTest {
         // 최대 세션이 이미 만료되어 발생한 예외인지 메시지 검증
         assertThat(exception.getMessage())
                 .isEqualTo("토큰 발급 시각은 최대 세션 만료 시각보다 이전이어야 합니다.");
-                
+    }
+
+    // 최대 세션 만료 시각 계산 시 발급 시각의 정밀도 검증
+    // 정규화되지 않은 발급 시각이 전달되면 만료 시각 계산이 차단되는지 확인
+    @Test
+    @DisplayName("최대 세션 만료 시각 계산 시 발급 시각이 초 단위가 아니라면 예외가 발생해야 한다.")
+    void invalidIssuedAtPrecisionForSession() {
+
+        // given
+        Instant issuedAt = Instant.parse("2026-12-15T08:00:00.123456789Z");
+
+        // when & then
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> expirationCalculator.calculateSessionExpiresAt(issuedAt));
+
+        // 발급 시각의 정밀도 검증에 의해 예외가 발생했는지 확인
+        assertThat(exception.getMessage())
+                .isEqualTo("토큰 발급 시각은 초 단위로 정규화되어야 합니다.");
+    }
+
+    // Refresh Token 만료 시각 계산 시 발급 시각의 정밀도 검증
+    // 정규화되지 않은 발급 시각이 전달되면 만료 시각 계산이 차단되는지 확인
+    @Test
+    @DisplayName("Refresh Token 만료 시각 계산 시 발급 시각이 초 단위가 아니라면 예외가 발생해야 한다.")
+    void invalidIssuedAtPrecisionForRefreshToken() {
+
+        // given
+        Instant issuedAt = Instant.parse("2026-12-15T08:00:00.123456789Z");
+        Instant sessionExpiresAt = Instant.parse("2027-01-14T08:00:00Z");
+
+        // when & then
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> expirationCalculator.calculateRefreshTokenExpiresAt(
+                        issuedAt, sessionExpiresAt));
+
+        assertThat(exception.getMessage())
+                .isEqualTo("토큰 발급 시각은 초 단위로 정규화되어야 합니다.");
+    }
+
+    // 최대 세션 만료 시각의 정밀도 검증
+    // 최대 세션 만료 시각에 초 미만의 값이 포함되면 만료 시각 계산이 차단되는지 확인
+    @Test
+    @DisplayName("최대 세션 만료 시각이 초 단위가 아니라면 예외가 발생해야 한다.")
+    void invalidSessionExpiresAtPrecision() {
+
+        // given
+        Instant issuedAt = Instant.parse("2026-12-15T08:00:00Z");
+        Instant sessionExpiresAt = Instant.parse("2027-01-14T08:00:00.123456789Z");
+
+        // when & then
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> expirationCalculator.calculateRefreshTokenExpiresAt(
+                        issuedAt, sessionExpiresAt));
+
+        // 최대 세션 만료 시각의 정밀도 검증에 의해 예외가 발생했는지 확인
+        assertThat(exception.getMessage())
+                .isEqualTo("최대 세션 만료 시각은 초 단위여야 합니다.");
+    }
+
+    // 최대 세션 만료 시각까지 1초가 남은 경우의 경계값 검증
+    // 최소 발급 가능 시간 범위에서도 Refresh Token 만료 시각이 정상적으로 계산되는지 확인
+    @Test
+    @DisplayName("발급 기준 시각부터 최대 세션 만료까지 1초가 남았다면 만료 시각이 정상적으로 계산되어야 한다.")
+    void oneSecondRemainingSession() {
+
+        // given
+        Instant issuedAt = Instant.parse("2027-01-14T07:59:59Z");
+        Instant sessionExpiresAt = Instant.parse("2027-01-14T08:00:00Z");
+
+        // when
+        Instant expiresAt = expirationCalculator.calculateRefreshTokenExpiresAt(
+                issuedAt, sessionExpiresAt);
+
+        // then
+
+        // 기본 유효 기간 대신 최대 세션 만료 시각이 적용되었는지 검증
+        assertThat(expiresAt).isEqualTo(sessionExpiresAt);
+
+        // 발급 기준 시각과 계산된 만료 시각의 차이가 1초인지 검증
+        Duration actualExpiration = Duration.between(issuedAt, expiresAt);
+
+        assertThat(actualExpiration).isEqualTo(Duration.ofSeconds(1));
     }
 
 }

@@ -307,6 +307,84 @@ public class JwtProviderTest {
                 .isEqualTo("토큰 발급 시각은 최대 세션 만료 시각보다 이전이어야 합니다.");
     }
 
+    // 정규화되지 않은 Access Token 발급 시각에 대한 검증
+    // 발급 시각에 초 미만의 값이 포함되면 토큰 생성이 차단되는지 확인
+    @Test
+    @DisplayName("토큰 발급 시각이 초 단위로 정규화되지 않았다면 예외가 발생해야 한다.")
+    void invalidIssuedAtPrecision() {
+
+        // given
+        Long userId = 1L;
+
+        // 발급 시각에 초 미만의 값을 포함하여 정밀도 정책 위반 상황 구성
+        Instant issuedAt = Instant.parse("2026-12-15T08:00:00.123456789Z");
+        Instant sessionExpiresAt = Instant.parse("2027-01-14T08:00:00Z");
+
+        // when & then
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> jwtProvider.generateAccessToken(userId, issuedAt, sessionExpiresAt));
+
+        // 발급 시각의 정밀도 검증에 의해 예외가 발생했는지 확인
+        assertThat(exception.getMessage()).isEqualTo("토큰 발급 시각은 초 단위로 정규화되어야 합니다.");
+    }
+
+    // 최대 세션 만료 시각의 정밀도 검증
+    // 최대 세션 만료 시각에 초 미만의 값이 포함되면 토큰 생성이 차단되는지 확인
+    @Test
+    @DisplayName("최대 세션 만료 시각이 초 단위가 아니라면 예외가 발생해야 한다.")
+    void invalidSessionExpiresAtPrecision() {
+
+        // given
+        Long userId = 1L;
+
+        Instant issuedAt = Instant.parse("2026-12-15T08:00:00Z");
+
+        // 최대 세션 만료 시각에 초 미만의 값을 포함하여 정밀도 정책 위반 상황 구성
+        Instant sessionExpiresAt = Instant.parse("2027-01-14T08:00:00.123456789Z");
+
+        // when & then
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> jwtProvider.generateAccessToken(userId, issuedAt, sessionExpiresAt));
+
+        // 최대 세션 만료 시각의 정밀도 검증에 의해 예외가 발생했는지 확인
+        assertThat(exception.getMessage())
+                .isEqualTo("최대 세션 만료 시각은 초 단위여야 합니다.");
+
+    }
+
+    // 최대 세션 만료 시각까지 1초가 남은 경우의 경계값 검증
+    // 최소 발급 가능 시간 범위에서도 최대 세션 만료 정책이 정상적으로 적용되는지 확인
+    @Test
+    @DisplayName("발급 기준 시각부터 최대 세션 만료까지 1초가 남았다면 Access Token이 정상적으로 생성되어야 한다.")
+    void oneSecondRemainingSession() {
+
+        // given
+        Long userId = 1L;
+
+        Instant issuedAt = Instant.parse("2027-01-14T07:59:59Z");
+        Instant sessionExpiresAt = Instant.parse("2027-01-14T08:00:00Z");
+
+        // when
+        String token = jwtProvider.generateAccessToken(userId, issuedAt, sessionExpiresAt);
+
+        Jws<Claims> parsedToken = parseToken(token, issuedAt);
+        Claims claims = parsedToken.getPayload();
+
+        // then
+        assertThat(claims.getIssuedAt().toInstant()).isEqualTo(issuedAt);
+        assertThat(claims.getExpiration().toInstant()).isEqualTo(sessionExpiresAt);
+
+        // 발급 시각과 실제 만료 시각의 차이가 1초인지 검증
+        Duration actualExpiration = Duration.between(
+                claims.getIssuedAt().toInstant(),
+                claims.getExpiration().toInstant());
+
+        assertThat(actualExpiration).isEqualTo(Duration.ofSeconds(1));
+
+    }
+
     // 테스트에서 반복적으로 사용되는 JWT 파싱 및 서명 검증 로직
     // 전달받은 기준 시각을 사용하여 실제 시스템 시간에 영향을 받지 않도록 설정
     private Jws<Claims> parseToken(String token, Instant currentTime) {
