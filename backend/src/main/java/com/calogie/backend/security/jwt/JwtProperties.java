@@ -15,12 +15,11 @@ import jakarta.validation.constraints.NotNull;
 @ConfigurationProperties(prefix = "jwt") // jwt 접두사의 외부 설정값 바인딩
 public record JwtProperties(
 
-    @NotBlank(message = "JWT 비밀키는 필수 설정값입니다.")
-    String secretKey,
+        @NotBlank(message = "JWT 비밀키는 필수 설정값입니다.")
+        String secretKey,
 
-    @NotNull(message = "Access Token 만료 시간은 필수 설정값입니다.")
-    Duration accessTokenExpiration
-) {
+        @NotNull(message = "Access Token 만료 시간은 필수 설정값입니다.")
+        Duration accessTokenExpiration) {
 
     // Access Token 만료 시간이 양수인지 검증
     // 만료 시간이 0 또는 음수일 경우 유효성 검증 실패
@@ -41,5 +40,31 @@ public record JwtProperties(
         } else {
             return true;
         }
+    }
+
+    // Access Token 유효 기간의 시간 정밀도 검증
+    // JWT 시간 관련 Claim과 일관성을 유지하기 위해 정수 초 단위의 유효 기간만 허용
+    @AssertTrue(message = "Access Token 유효 기간은 정수 초 단위여야 합니다.")
+    public boolean isAccessTokenExpirationPrecisionValid() {
+
+        // 설정값 존재 여부는 @NotNull에서 검증하므로
+        // null인 경우 정밀도 검증을 수행하지 않음
+        if (accessTokenExpiration == null) {
+            return true;
+        }
+
+        // Duration의 전체 시간 중 초 미만 부분을 나노초 단위로 조회
+        // ex) 1500ms -> 1초 + 500000000ns
+        int nano = accessTokenExpiration.getNano();
+
+        // 초 미만의 값이 존재하면 정수 초 단위의 유효 기간이 아니므로 검증 실패
+        if (nano != 0) {
+            return false;
+        } else {
+
+            // 초 미만의 값이 존재하지 않으면 정밀도 검증 통과
+            return true;
+        }
+
     }
 }

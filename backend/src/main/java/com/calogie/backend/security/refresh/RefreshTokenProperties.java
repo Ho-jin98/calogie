@@ -14,12 +14,9 @@ import jakarta.validation.constraints.NotNull;
 @ConfigurationProperties(prefix = "refresh-token")
 public record RefreshTokenProperties(
 
-    @NotNull(message = "Refresh Token 유효 기간은 필수 설정값입니다.")
-    Duration expiration,
+        @NotNull(message = "Refresh Token 유효 기간은 필수 설정값입니다.") Duration expiration,
 
-    @NotNull(message = "최대 세션 유지 기간은 필수 설정값입니다.")
-    Duration maxSessionDuration
-) {
+        @NotNull(message = "최대 세션 유지 기간은 필수 설정값입니다.") Duration maxSessionDuration) {
 
     // Refresh Token 유효 기간이 양수인지 검증
     // 0 또는 음수인 경우 유효하지 않은 설정값으로 판단
@@ -78,6 +75,49 @@ public record RefreshTokenProperties(
         // Refresh Token 유효 기간이 최대 세션 유지 기간보다 길다면 false,
         // 작거나 같다면 true 반환
         if (result > 0) {
+            return false;
+        } else {
+            return true;
+        }
+    }
+
+    // Refresh Token 기본 유효 기간의 시간 정밀도 검증
+    // 토큰 관련 시간 관리 정책과 일관성을 유지하기 위해 정수 초 단위의 유효 기간만 허용
+    @AssertTrue(message = "Refresh Token 유효 기간은 정수 초 단위여야 합니다.")
+    public boolean isExpirationPrecisionValid() {
+
+        // 설정값 존재 여부는 @NotNull에서 검증하므로
+        // null인 경우 정밀도 검증을 수행하지 않음
+        if (expiration == null) {
+            return true;
+        }
+
+        // Refresh Token 기본 유효 기간 중 초 미만 부분을 나노초 단위로 조회
+        int nano = expiration.getNano();
+
+        // 초 미만의 값이 존재하면 정수 초 단위가 아니므로 검증 실패
+        if (nano != 0) {
+            return false;
+        } else {
+            return true;
+        }
+    }
+
+    // 최대 세션 유지 기간의 시간 정밀도 검증
+    // 최대 세션 만료 시각을 초 단위로 유지하기 위해 정수 초 단위의 유지 기간만 허용
+    @AssertTrue(message = "최대 세션 유지 기간은 정수 초 단위여야 합니다.")
+    public boolean isMaxSessionDurationPrecisionValid() {
+
+        // 설정값 존재 여부는 @NotNull에 검증 위임
+        if (maxSessionDuration == null) {
+            return true;
+        }
+
+        // 최대 세션 유지 기간 중 초 미만 부분을 나노초 단위로 조회
+        int nano = maxSessionDuration.getNano();
+
+        // 최대 세션 만료 시각에 초 미만의 값이 포함되지 않도록 정밀도 검증
+        if (nano != 0) {
             return false;
         } else {
             return true;
