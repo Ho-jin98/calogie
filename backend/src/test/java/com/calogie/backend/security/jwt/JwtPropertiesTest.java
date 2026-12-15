@@ -168,6 +168,117 @@ public class JwtPropertiesTest {
                 });
     }
 
+    // Access Token 유효 기간의 정수 초 단위 설정 검증
+    // 최소 허용 유효 기간인 1초가 정상적으로 바인딩되는지 확인
+    @Test
+    @DisplayName("Access Token 유효 기간이 1초라면 정상적으로 바인딩되어야 한다.")
+    void wholeSecondAccessTokenExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "jwt.secret-key=test-secret-key",
+                "jwt.access-token-expiration=1s")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasNotFailed();
+
+                    assertThat(context).hasSingleBean(JwtProperties.class);
+
+                    JwtProperties properties = context.getBean(JwtProperties.class);
+
+                    // 최소 허용 유효 기간인 1초가 정상적으로 바인딩되었는지 검증
+                    assertThat(properties.accessTokenExpiration()).isEqualTo(Duration.ofSeconds(1));
+                });
+
+    }
+
+    // 밀리초 단위로 표현된 정수 초 유효 기간 검증
+    // 설정값의 표기 단위와 관계없이 실제 유효 기간이 정수 초이면 허용되는지 확인
+    @Test
+    @DisplayName("Access Token 유효 기간이 1000ms라면 정상적으로 바인딩되어야 한다.")
+    void wholeSecondMillisecondAccessTokenExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "jwt.secret-key=test-secret-key",
+                "jwt.access-token-expiration=1000ms")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(JwtProperties.class);
+
+                    JwtProperties properties = context.getBean(JwtProperties.class);
+
+                    // 밀리초 단위로 설정하더라도 실제 유효 기간이 정수 초인 1초이므로
+                    // 정밀도 검증을 통과하고 정상적으로 바인딩되었는지 확인
+                    assertThat(properties.accessTokenExpiration()).isEqualTo(Duration.ofSeconds(1));
+                });
+
+    }
+
+    // 1초 미만의 Access Token 유효 기간 설정 제한 검증
+    // 양수이더라도 초 미만의 값이 존재하면 설정값 바인딩에 실패하는지 확인
+    @Test
+    @DisplayName("Access Token 유효 기간이 500ms라면 바인딩에 실패해야 한다.")
+    void subSecondAccessTokenExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "jwt.secret-key=test-secret-key",
+                "jwt.access-token-expiration=500ms")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasFailed();
+
+                    Throwable startupFailure = context.getStartupFailure();
+
+                    assertThat(startupFailure).isInstanceOf(ConfigurationPropertiesBindException.class);
+
+                    // 양수 검증은 통과하지만 초 미만의 값이 존재하므로
+                    // 정밀도 검증에 의해 설정값 바인딩이 실패했는지 확인
+                    assertThat(startupFailure)
+                            .hasStackTraceContaining("Access Token 유효 기간은 정수 초 단위여야 합니다.");
+                });
+
+    }
+
+    // 초 미만의 값을 포함한 Access Token 유효 기간 설정 제한 검증
+    // 유효 기간이 1초 이상이더라도 정수 초 단위가 아니면 바인딩에 실패하는지 확인
+    @Test
+    @DisplayName("Access Token 유효 기간이 1500ms라면 바인딩에 실패해야 한다.")
+    void fractionalSecondAccessTokenExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "jwt.secret-key=test-secret-key",
+                "jwt.access-token-expiration=1500ms")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasFailed();
+
+                    Throwable startupFailure = context.getStartupFailure();
+
+                    assertThat(startupFailure).isInstanceOf(ConfigurationPropertiesBindException.class);
+
+                    // 유효 기간이 1초 이상이더라도 초 미만의 값이 포함되어 있으므로
+                    // 정밀도 검증에 의해 설정값 바인딩이 실패했는지 확인
+                    assertThat(startupFailure).hasStackTraceContaining("Access Token 유효 기간은 정수 초 단위여야 합니다.");
+                });
+
+    }
+
     // 테스트에 필요한 JWT 설정 객체만 등록
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(JwtProperties.class)

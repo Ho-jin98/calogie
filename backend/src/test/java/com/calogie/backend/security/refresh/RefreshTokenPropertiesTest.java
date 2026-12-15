@@ -264,6 +264,220 @@ public class RefreshTokenPropertiesTest {
                 });
     }
 
+    // Refresh Token 기본 유효 기간의 정수 초 단위 설정 검증
+    // 최소 허용 유효 기간인 1초가 정상적으로 바인딩되는지 확인
+    @Test
+    @DisplayName("Refresh Token 유효 기간이 1초라면 정상적으로 바인딩되어야 한다.")
+    void wholeSecondExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1s",
+                "refresh-token.max-session-duration=30d")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(RefreshTokenProperties.class);
+
+                    RefreshTokenProperties properties = context.getBean(RefreshTokenProperties.class);
+
+                    // 최소 허용 유효 기간인 1초가 정상적으로 바인딩되었는지 검증
+                    assertThat(properties.expiration()).isEqualTo(Duration.ofSeconds(1));
+                    assertThat(properties.maxSessionDuration()).isEqualTo(Duration.ofDays(30));
+                });
+    }
+
+    // 밀리초 단위로 표현된 정수 초 유효 기간 검증
+    // 설정값의 표기 단위와 관계없이 실제 유효 기간이 정수 초이면 허용되는지 확인
+    @Test
+    @DisplayName("Refresh Token 유효 기간이 1000ms라면 정상적으로 바인딩되어야 한다.")
+    void wholeSecondMillisecondExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1000ms",
+                "refresh-token.max-session-duration=30d")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(RefreshTokenProperties.class);
+
+                    RefreshTokenProperties properties = context.getBean(RefreshTokenProperties.class);
+
+                    // 밀리초로 설정하더라도 실제 유효 기간이 정수 초인 경우 허용되는지 검증
+                    assertThat(properties.expiration()).isEqualTo(Duration.ofSeconds(1));
+                    assertThat(properties.maxSessionDuration()).isEqualTo(Duration.ofDays(30));
+                });
+    }
+
+    // 1초 미만의 Refresh Token 유효 기간 설정 제한 검증
+    // 양수이더라도 정수 초 단위가 아니면 바인딩에 실패하는지 확인
+    @Test
+    @DisplayName("Refresh Token 유효 기간이 500ms라면 바인딩에 실패해야 한다.")
+    void subSecondExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=500ms",
+                "refresh-token.max-session-duration=30d")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasFailed();
+
+                    Throwable startupFailure = context.getStartupFailure();
+
+                    assertThat(startupFailure).isInstanceOf(ConfigurationPropertiesBindException.class);
+
+                    // 기본 유효 기간의 정밀도 검증에 의해 바인딩이 실패했는지 확인
+                    assertThat(startupFailure)
+                            .hasStackTraceContaining("Refresh Token 유효 기간은 정수 초 단위여야 합니다.");
+                });
+    }
+
+    // 초 미만의 값을 포함한 Refresh Token 유효 기간 설정 제한 검증
+    // 1초 이상이더라도 정수 초 단위가 아니면 바인딩에 실패하는지 확인
+    @Test
+    @DisplayName("Refresh Token 유효 기간이 1500ms라면 바인딩에 실패해야 한다.")
+    void fractionalSecondExpiration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1500ms",
+                "refresh-token.max-session-duration=30d")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasFailed();
+
+                    Throwable startupFailure = context.getStartupFailure();
+
+                    assertThat(startupFailure).isInstanceOf(ConfigurationPropertiesBindException.class);
+
+                    // 1초 이상이더라도 초 미만의 값이 포함되어 있으면 정밀도 검증 실패
+                    assertThat(startupFailure)
+                            .hasStackTraceContaining("Refresh Token 유효 기간은 정수 초 단위여야 합니다.");
+                });
+    }
+
+    // 최대 세션 유지 기간의 정수 초 단위 설정 검증
+    // 기본 유효 기간 이상의 정수 초 단위 유지 기간이 정상적으로 바인딩되는지 확인
+    @Test
+    @DisplayName("최대 세션 유지 기간이 2초라면 정상적으로 바인딩되어야 한다.")
+    void wholeSecondMaxSessionDuration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1s",
+                "refresh-token.max-session-duration=2s")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(RefreshTokenProperties.class);
+
+                    RefreshTokenProperties properties = context.getBean(RefreshTokenProperties.class);
+
+                    // 두 유효 기간이 정수 초 단위로 정상적으로 바인딩되었는지 검증
+                    assertThat(properties.expiration()).isEqualTo(Duration.ofSeconds(1));
+                    assertThat(properties.maxSessionDuration()).isEqualTo(Duration.ofSeconds(2));
+                });
+    }
+
+    // 밀리초 단위로 표현된 최대 세션 유지 기간 검증
+    // 실제 최대 세션 유지 기간이 정수 초 단위라면 허용되는지 확인
+    @Test
+    @DisplayName("최대 세션 유지 기간이 2000ms라면 정상적으로 바인딩되어야 한다.")
+    void wholeSecondMillisecondMaxSessionDuration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1s",
+                "refresh-token.max-session-duration=2000ms")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(RefreshTokenProperties.class);
+
+                    RefreshTokenProperties properties = context.getBean(RefreshTokenProperties.class);
+
+                    // 밀리초 단위로 표현된 최대 세션 유지 기간이 2초로 바인딩되는지 검증
+                    assertThat(properties.expiration()).isEqualTo(Duration.ofSeconds(1));
+                    assertThat(properties.maxSessionDuration()).isEqualTo(Duration.ofSeconds(2));
+                });
+    }
+
+    // 1초 미만의 최대 세션 유지 기간 설정 제한 검증
+    // 최대 세션 유지 기간에 초 미만의 값이 포함되면 바인딩에 실패하는지 확인
+    @Test
+    @DisplayName("최대 세션 유지 기간이 500ms라면 바인딩에 실패해야 한다.")
+    void subSecondMaxSessionDuration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1s",
+                "refresh-token.max-session-duration=500ms")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasFailed();
+
+                    Throwable startupFailure = context.getStartupFailure();
+
+                    assertThat(startupFailure).isInstanceOf(ConfigurationPropertiesBindException.class);
+
+                    // 기본 유효 기간이 최대 세션 유지 기간을 초과하는 조건에도 해당하므로
+                    // 최대 세션 유지 기간의 정밀도 검증 메시지가 포함되어 있는지 확인
+                    assertThat(startupFailure)
+                            .hasStackTraceContaining("최대 세션 유지 기간은 정수 초 단위여야 합니다.");
+                });
+    }
+
+    // 초 미만의 값을 포함한 최대 세션 유지 기간 설정 제한 검증
+    // 기본 유효 기간과의 관계가 유효하더라도 정밀도 정책을 위반하면 실패하는지 확인
+    @Test
+    @DisplayName("최대 세션 유지 기간이 1500ms라면 바인딩에 실패해야 한다.")
+    void fractionalSecondMaxSessionDuration() {
+
+        // given
+        contextRunner.withPropertyValues(
+                "refresh-token.expiration=1s",
+                "refresh-token.max-session-duration=1500ms")
+
+                // when
+                .run(context -> {
+
+                    // then
+                    assertThat(context).hasFailed();
+
+                    Throwable startupFailure = context.getStartupFailure();
+
+                    assertThat(startupFailure).isInstanceOf(ConfigurationPropertiesBindException.class);
+
+                    // 기본 유효 기간과 최대 세션 유지 기간의 관계는 유효하지만
+                    // 최대 세션 유지 기간의 정밀도 검증에 의해 바인딩이 실패했는지 확인
+                    assertThat(startupFailure)
+                            .hasStackTraceContaining("최대 세션 유지 기간은 정수 초 단위여야 합니다.");
+                });
+    }
+
     // 테스트에 필요한 RefreshTokenProperties만 등록하기 위한 설정 클래스
     // @EnableConfigurationProperties를 통해 설정값 바인딩 및 Bean 등록 활성화
     @Configuration(proxyBeanMethods = false)
