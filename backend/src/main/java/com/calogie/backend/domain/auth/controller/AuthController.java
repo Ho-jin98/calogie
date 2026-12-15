@@ -11,6 +11,7 @@ import com.calogie.backend.domain.auth.dto.request.SignupRequestDto;
 import com.calogie.backend.domain.auth.dto.response.SignupResponseDto;
 import com.calogie.backend.domain.auth.service.AuthService;
 import com.calogie.backend.global.response.ApiResponse;
+import com.calogie.backend.global.response.ApiResponseFactory;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,12 +23,15 @@ public class AuthController {
 
     private final AuthService authService;
 
+    // 공통 오류 응답 객체 생성을 담당하는 Factory
+    private final ApiResponseFactory apiResponseFactory;
+
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse<SignupResponseDto>> signup(@RequestBody @Valid SignupRequestDto requestDto) {
 
         return ResponseEntity
                 .status(AuthSuccessCode.SIGNUP_SUCCESS.getStatus())
-                .body(ApiResponse.success(AuthSuccessCode.SIGNUP_SUCCESS, authService.signup(requestDto)));
+                .body(apiResponseFactory.success(AuthSuccessCode.SIGNUP_SUCCESS, authService.signup(requestDto)));
     }
 
 }
