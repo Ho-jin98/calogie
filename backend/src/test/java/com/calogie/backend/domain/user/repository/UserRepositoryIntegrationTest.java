@@ -1,8 +1,13 @@
 package com.calogie.backend.domain.user.repository;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.calogie.backend.domain.user.entity.User;
 
+import jakarta.persistence.EntityManager;
+
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
@@ -26,6 +33,12 @@ public class UserRepositoryIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Clock clock;
+
+    @Autowired
+    private EntityManager entityManager;
 
     // 테스트 전용 Oracle DB에 정상적으로 연결되는지 검증
     // 현재 접속한 스키마를 조회하여 CALOGIE_TEST인지 확인
@@ -131,6 +144,51 @@ public class UserRepositoryIntegrationTest {
         }
 
         return null;
+    }
+
+    // JPA Auditing을 통한 UTC 기준 생성 및 수정 시각 자동 관리 검증
+    // 최초 저장 시 createdAt과 updatedAt이 정상적으로 설정되는지 확인
+    @Test
+    @DisplayName("사용자 저장 시 UTC 기준의 생성 및 수정 시각이 자동으로 설정되어야 한다.")
+    void createdAtAndUpdatedAtAreAutomaticallyGenerated() {
+
+        // given
+        User user = User.create(
+                "auditing-test@example.com",
+                "시간검증사용자",
+                "encodedPassword");
+
+        // DB 저장 이전에는 생성 및 수정 시각이 설정되지 않았는지 검증
+        assertThat(user.getCreatedAt()).isNull();
+        assertThat(user.getUpdatedAt()).isNull();
+
+        // when
+        LocalDateTime before = LocalDateTime.now(clock)
+                .truncatedTo(ChronoUnit.SECONDS);
+
+        User savedUser = userRepository.saveAndFlush(user);
+
+        LocalDateTime after = LocalDateTime.now(clock)
+                .truncatedTo(ChronoUnit.SECONDS)
+                .plusSeconds(1);
+
+        Long userId = savedUser.getId();
+
+        entityManager.clear();
+
+        User findUser = userRepository.findById(userId).orElseThrow();
+
+        // then
+
+        // 생성 및 수정 시각이 UTC 기준 시간 범위에 포함되는지 검증
+        assertThat(findUser.getCreatedAt()).isNotNull();
+        assertThat(findUser.getUpdatedAt()).isNotNull();
+
+        assertThat(findUser.getCreatedAt()).isBetween(before, after);
+        assertThat(findUser.getUpdatedAt()).isBetween(before, after);
+
+        // 최초 저장 시에는 생성 시각과 수정 시각이 동일해야 함
+        assertThat(findUser.getUpdatedAt()).isEqualTo(findUser.getCreatedAt());
     }
 
 }

@@ -3,7 +3,9 @@ package com.calogie.backend.security.refresh.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +39,9 @@ public class RefreshTokenRepositoryIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private Clock clock;
 
     private User user;
 
@@ -118,7 +123,19 @@ public class RefreshTokenRepositoryIntegrationTest {
         assertThat(refreshToken.getCreatedAt()).isNull();
 
         // when
+
+        // 엔터티 저장 직전의 UTC 기준 시각 조회
+        // Java와 DB의 시간 정밀도 차이를 고려하여 비교 범위의 시작값을 초 단위로 설정
+        LocalDateTime before = LocalDateTime.now(clock)
+                .truncatedTo(ChronoUnit.SECONDS);
+
         RefreshToken savedRefreshToken = refreshTokenRepository.saveAndFlush(refreshToken);
+
+        // 엔터티 저장 직후의 UTC 기준 시각 조회
+        // DB 저장 과정에서 발생할 수 있는 시간 정밀도 차이를 허용하도록 비교 범위 설정
+        LocalDateTime after = LocalDateTime.now(clock)
+                .truncatedTo(ChronoUnit.SECONDS)
+                .plusSeconds(1);
 
         Long refreshTokenId = savedRefreshToken.getId();
 
@@ -130,6 +147,10 @@ public class RefreshTokenRepositoryIntegrationTest {
 
         // DB에 저장된 생성 시각이 존재하는지 검증
         assertThat(findRefreshToken.getCreatedAt()).isNotNull();
+
+        // 실제 DB에 저장된 생성 시각이 저장 직전과 직후를 기준으로 설정한
+        // UTC 시간 범위에 포함되는지 검증
+        assertThat(findRefreshToken.getCreatedAt()).isBetween(before, after);
     }
 
     // User와 RefreshToken의 1:N 연관 관계 검증
