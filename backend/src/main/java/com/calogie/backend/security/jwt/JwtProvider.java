@@ -28,6 +28,21 @@ public class JwtProvider {
         // issuedAt: 현재 Access Token을 발급하려는 시각
         // sessionExpiresAt: 최초 로그인 시 결정된 최대 세션 만료 시각
 
+        // 토큰 발급 시각의 초 단위 정밀도 검증
+        // 정규화되지 않은 시각이 전달되면 시간 관리 정책 위반으로 예외 발생
+        if (issuedAt.getNano() != 0) {
+            throw new IllegalArgumentException(
+                    "토큰 발급 시각은 초 단위로 정규화되어야 합니다.");
+        }
+
+        // 최대 세션 만료 시각의 초 단위 정밀도 검증
+        // 최대 세션 만료 시각에 초 미만의 값이 포함되면 예외 발생
+        if (sessionExpiresAt.getNano() != 0) {
+            throw new IllegalArgumentException(
+                "최대 세션 만료 시각은 초 단위여야 합니다."
+            );
+        }
+
         // 현재 발급 시각이 최대 세션 만료 시각보다 이전인지 검증
         // 두 시각이 동일하거나 발급 시각이 이후라면 이미 세션이 만료된 상태이므로
         // 새로운 Access Token을 발급할 수 없도록 예외 발생
@@ -73,12 +88,12 @@ public class JwtProvider {
 
         // JWT의 Payload 구성 및 HS256 알고리즘을 활용한 서명
         String token = Jwts.builder()
-                .subject(subject)                       // sub: 사용자 식별자
-                .id(jti)                                // jti: 토큰 고유 식별자
-                .issuedAt(issuedAtDate)                 // iat: 발급 시각
-                .expiration(expiresAtDate)              // exp: 만료 시각
-                .signWith(secretKey, Jwts.SIG.HS256)    // 서명 키 및 알고리즘 지정
-                .compact();                             // 서명된 JWT 문자열 생성
+                .subject(subject) // sub: 사용자 식별자
+                .id(jti) // jti: 토큰 고유 식별자
+                .issuedAt(issuedAtDate) // iat: 발급 시각
+                .expiration(expiresAtDate) // exp: 만료 시각
+                .signWith(secretKey, Jwts.SIG.HS256) // 서명 키 및 알고리즘 지정
+                .compact(); // 서명된 JWT 문자열 생성
 
         return token;
 
