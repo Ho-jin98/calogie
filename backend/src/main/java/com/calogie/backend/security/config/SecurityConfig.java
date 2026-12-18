@@ -7,7 +7,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 import com.calogie.backend.security.handler.CustomAccessDeniedHandler;
 import com.calogie.backend.security.handler.CustomAuthenticationEntryPoint;
@@ -23,13 +25,21 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
 
+    private final CookieCsrfTokenRepository cookieCsrfTokenRepository;
+
     // HTTP 요청에 적용할 Spring Security 보안 필터 체인 구성
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // 회원가입 POST 요청만 CSRF 검증 대상에서 제외
-                .csrf(csrf -> csrf.ignoringRequestMatchers(PathPatternRequestMatcher.pathPattern(
-                        HttpMethod.POST, "/api/v1/auth/signup")))
+                // Cookie 기반 CSRF Token 저장소를 사용하고,
+                // 로그인, 토큰 재발급 및 로그아웃 요청에만 CSRF 검증 적용
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(cookieCsrfTokenRepository)
+                        .requireCsrfProtectionMatcher(new OrRequestMatcher(
+                            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/login"),
+                            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/token/refresh"),
+                            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/logout")
+                        )))
                 // JWT 기반 인증을 위해 HTTP Session에 인증 정보를 유지하지 않음
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // 자체 JWT 인증 방식을 사용하므로 기본 로그인 방식 비활성화
@@ -44,6 +54,7 @@ public class SecurityConfig {
                 // 회원가입은 인증 없이 접근을 허용하고 나머지 요청은 인증 요구
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/signup").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .anyRequest().authenticated());
 
         return http.build();
