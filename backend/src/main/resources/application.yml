@@ -14,3 +14,6 @@ jwt:
 refresh-token:
     expiration: 14d
     max-session-duration: 30d
+
+cookie:
+    secure: true
