@@ -13,6 +13,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.DefaultCsrfToken;
+import org.springframework.security.web.csrf.InvalidCsrfTokenException;
+import org.springframework.security.web.csrf.MissingCsrfTokenException;
 
 import com.calogie.backend.global.exception.CommonErrorCode;
 import com.calogie.backend.security.response.SecurityResponseWriter;
@@ -65,6 +69,55 @@ public class SecurityHandlerTest {
 
         // then
         verify(securityResponseWriter, times(1)).writeErrorResponse(response, CommonErrorCode.FORBIDDEN);
+    }
+
+    // CSRF Token 누락에 대한 접근 거부 처리 검증
+    // 일반 FORBIDDEN이 아닌 CSRF 전용 오류 코드가 전달되는지 확인
+    @Test
+    @DisplayName("CSRF Token 누락 시 SecurityResponseWriter에 INVALID_CSRF_TOKEN 오류 코드를 전달한다.")
+    void handleMissingCsrfToken() throws Exception {
+
+        // given
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        // CSRF 검증에 필요한 Token이 누락된 상황을 가정하여 예외 객체 생성
+        MissingCsrfTokenException missingCsrfTokenException = new MissingCsrfTokenException(null);
+
+        // when
+        customAccessDeniedHandler.handle(request, response, missingCsrfTokenException);
+
+        // then
+        verify(securityResponseWriter, times(1))
+                .writeErrorResponse(response, CommonErrorCode.INVALID_CSRF_TOKEN);
+    }
+
+    // CSRF Token 검증 실패에 대한 접근 거부 처리 검증
+    // InvalidCsrfTokenException도 CSRF 전용 오류 코드로 처리되는지 확인
+    @Test
+    @DisplayName("CSRF Token 불일치 시 SecurityResponseWriter에 INVALID_CSRF_TOKEN 오류 코드를 전달한다.")
+    void handleInvalidCsrfToken() throws Exception {
+
+        // given
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        // 서버의 CSRF 검증 기준 Token 생성
+        CsrfToken expectedToken = new DefaultCsrfToken(
+                "X-XSRF-TOKEN",
+                "_csrf",
+                "expectedToken");
+
+        // 검증 기준 Token과 클라이언트가 전달한 Token이 불일치하는 상황을 가정
+        InvalidCsrfTokenException invalidCsrfTokenException = new InvalidCsrfTokenException(expectedToken,
+                "invalidToken");
+
+        // when
+        customAccessDeniedHandler.handle(request, response, invalidCsrfTokenException);
+
+        // then
+        verify(securityResponseWriter, times(1))
+                .writeErrorResponse(response, CommonErrorCode.INVALID_CSRF_TOKEN);
     }
 
 }
